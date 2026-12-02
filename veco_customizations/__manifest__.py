@@ -18,8 +18,10 @@
         'mrp_account_enterprise',
         'purchase_request',
         'stock_account',
+        'account_reports',
     ],
     'data': [
+        'data/account_report_data.xml',
         'views/mrp_production_views.xml',
         'views/purchase_request_views.xml',
         'report/report_veco_styles.xml',
