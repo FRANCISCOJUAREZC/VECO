@@ -32,7 +32,7 @@
     <menuitem id="menu_action_wizard_imss"
                 name="Reporte IMSS"
                 action="action_reporte_imss"
-                parent="menu_payroll_payslip_reportes" 
+                parent="menu_payroll_payslip_reportes"
                 groups="hr_payroll.group_hr_payroll_user"
                 sequence="85"/>
 

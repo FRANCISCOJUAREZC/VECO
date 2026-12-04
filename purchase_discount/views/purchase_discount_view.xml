@@ -6,7 +6,7 @@
         <field name="inherit_id" ref="purchase.purchase_order_line_form2" />
         <field name="arch" type="xml">
             <field name="price_unit" position="after">
-                <field name="discount" />
+                <field name="discount" optional="show" />
             </field>
         </field>
     </record>
@@ -16,7 +16,7 @@
         <field name="inherit_id" ref="purchase.purchase_order_line_tree" />
         <field name="arch" type="xml">
             <field name="price_unit" position="after">
-                <field name="discount" />
+                <field name="discount" optional="show" />
             </field>
         </field>
     </record>
@@ -26,17 +26,19 @@
         <field name="inherit_id" ref="purchase.purchase_order_form" />
         <field name="arch" type="xml">
             <xpath
-                expr="//field[@name='order_line']/tree/field[@name='price_unit']"
+                expr="//field[@name='order_line']/list/field[@name='price_unit']"
                 position="after"
             >
-                <field name="discount" />
+                <field name="discount" optional="show" readonly="qty_invoiced != 0" />
             </xpath>
             <xpath
                 expr="//field[@name='order_line']/form//field[@name='price_unit']"
                 position="after"
             >
-                <field name="discount" />
+                <field name="discount" optional="show" readonly="qty_invoiced != 0" />
             </xpath>
         </field>
     </record>
+    <!-- purchase_history_tree removed: purchase.purchase_history_tree no longer
+         contains a price_unit field in v17+. Discount is shown in the order form. -->
 </odoo>

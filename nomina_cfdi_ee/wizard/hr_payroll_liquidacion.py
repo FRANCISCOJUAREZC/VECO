@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from datetime import date
 
 import time
-from odoo.exceptions import Warning, UserError
+from odoo.exceptions import UserError
 import logging
 _logger = logging.getLogger(__name__)
 
@@ -27,7 +27,7 @@ class GeneraLiquidaciones(models.TransientModel):
     dias_prima_vac = fields.Float('Días prima vacacional')
     fondo_ahorro = fields.Float('Fondo ahorro', compute="get_fondo_ahorro", store=True)
     pago_separacion = fields.Float("Pago por separación")
-    contract_id = fields.Many2one('hr.contract', string='Contrato')
+    contract_id = fields.Many2one('hr.version', string='Contrato')
     antiguedad_anos = fields.Float('Antiguedad', store=True)
 
     monto_prima_antiguedad = fields.Float('Prima antiguedad', store=True)
@@ -42,7 +42,7 @@ class GeneraLiquidaciones(models.TransientModel):
     tope_prima_monto  = fields.Float('Tope prima monto')
     estructura  = fields.Many2one('hr.payroll.structure', string='Estructura ordinaria')
     prima_vac = fields.Float('Días aguinaldo prima vacacional')
-#    journal_id = fields.Many2one("account.journal",'Diario')
+    journal_id = fields.Many2one("account.journal",'Diario')
     payslip_run_id = fields.Many2one("hr.payslip.run",'Procesamiento')
     round_antiguedad = fields.Boolean("Redondear antiguedad")
 
@@ -54,6 +54,11 @@ class GeneraLiquidaciones(models.TransientModel):
               fecha_inicio = payroll.date_to + timedelta(days=1)
               self.write({'fecha_inicio': fecha_inicio})
 
+    @api.onchange('contract_id')
+    def _change_salary_structure(self):
+        if self.contract_id:
+           self.write({'estructura': self.contract_id.structure_id.id})
+
     def calculo_create(self):
         employee = self.employee_id
         module = self.env['ir.module.module'].sudo().search([('name','=','hr_payroll_account')])
@@ -62,17 +67,20 @@ class GeneraLiquidaciones(models.TransientModel):
         payslip_batch_nm = 'Liquidacion ' + employee.name
         date_from = self.fecha_inicio
         date_to = self.fecha_liquidacion
-
-        batch = self.env['hr.payslip.run'].create({
-            'name' : payslip_batch_nm,
-            'date_start': date_from,
-            'date_end': date_to,
-            'periodicidad_pago': self.contract_id.periodicidad_pago,
-            'tipo_nomina': 'E',
-            'fecha_pago' : date_to,
-            })
-#        if module and module.state == 'installed':
-#            batch.update({'journal_id': self.journal_id.id})
+        # batch
+        if self.payslip_run_id:
+           batch = self.payslip_run_id
+        else:
+           batch = self.env['hr.payslip.run'].create({
+               'name' : payslip_batch_nm,
+               'date_start': date_from,
+               'date_end': date_to,
+               'periodicidad_pago': self.employee_id.periodicidad_pago,
+               'tipo_nomina': 'E',
+               'fecha_pago' : date_to,
+           })
+#           if module and module.state == 'installed':
+#               batch.update({'journal_id': self.journal_id.id})
 
         # batch
         payslip_obj = self.env['hr.payslip'].sudo()
@@ -110,7 +118,7 @@ class GeneraLiquidaciones(models.TransientModel):
         payslip_vals.append({
             'name': 'Payslip - %s' % (employee.name),
             'struct_id' : self.estructura.id,
-            'contract_id' : contract_id,
+            'version_id' : contract_id,
             'employee_id' : employee.id,
             'worked_days_line_ids' : worked_days,
             'input_line_ids' : other_inputs,
@@ -118,15 +126,17 @@ class GeneraLiquidaciones(models.TransientModel):
             'payslip_run_id' : batch.id,
             'date_from': date_from,
             'date_to': date_to,
-            'contract_id' : contract_id,
+            'version_id' : contract_id,
             'fecha_pago' : date_to,
             'mes': str(date_to.month).zfill(2),
             'dias_pagar': dias_pagar,
             'imss_dias': self.dias_pendientes_pagar,
             'nom_liquidacion': True,
             })
-#        if module and module.state == 'installed':
-#            payslip_vals.update({'journal_id': self.journal_id.id})
+        if module and module.state == 'installed':
+            if not self.journal_id:
+                raise UserError("Falta a agregar un diario")
+            payslip_vals[0].update({'journal_id': self.journal_id.id})
         payslip_obj.create(payslip_vals)
         
         #Creación de nomina extraordinaria
@@ -161,28 +171,32 @@ class GeneraLiquidaciones(models.TransientModel):
                'payslip_run_id' : batch.id,
                'date_from': date_from,
                'date_to': date_to,
-               'contract_id' : contract_id,
+               'version_id' : contract_id,
                'dias_pagar': 1,
                'fecha_pago' : date_to,
+               'nom_liquidacion': True,
                'worked_days_line_ids': worked_days2,
             })
-#            if module and module.state == 'installed':
-#                payslip_vals2.update({'journal_id': self.journal_id.id})
+            if module and module.state == 'installed':
+                if not self.journal_id:
+                   raise UserError("Falta a agregar un diario")
+                payslip_vals2[0].update({'journal_id': self.journal_id.id})
             payslip_obj.create(payslip_vals2)
+            
         return True
     
     def calculo_liquidacion(self):
         if self.employee_id and self.contract_id and self.contract_id.tablas_cfdi_id:
             #cálculo de conceptos de nómina extraordinaria
-            date_start = self.contract_id.date_start
+            date_start = self.employee_id._get_first_version_date()
             last_day = self.fecha_liquidacion
             diff_date = last_day - date_start 
             self.antiguedad_anos = diff_date.days /365.0
           
             if self.sueldo_calculo == '01':
-                self.sueldo_calculo_monto = self.contract_id.sueldo_diario
+                self.sueldo_calculo_monto = self.employee_id.sueldo_diario
             else:
-                self.sueldo_calculo_monto = self.contract_id.calculate_sueldo_diario_integrado()
+                self.sueldo_calculo_monto = self.employee_id.calculate_sueldo_diario_integrado()
 
             #calculo de dias a indemnizar
             if self.indemnizacion:
@@ -194,20 +208,20 @@ class GeneraLiquidaciones(models.TransientModel):
             # calculo prima antiguedad: 12 días de salario por cada año de servicio.
             if self.antiguedad:
                 tope_prima_antiguedad = 2 * self.contract_id.tablas_cfdi_id.salario_minimo
-                _logger.info('dias tope_prima_antiguedad %s', tope_prima_antiguedad)
+                #_logger.info('dias tope_prima_antiguedad %s', tope_prima_antiguedad)
                 if self.tope_prima == '01':
                     self.tope_prima_monto = self.contract_id.tablas_cfdi_id.salario_minimo
                 else:
                     self.tope_prima_monto = self.contract_id.tablas_cfdi_id.uma
 
                 if self.sueldo_calculo_monto > tope_prima_antiguedad:
-                    _logger.info('mayor')
+                    #_logger.info('mayor')
                     if self.round_antiguedad:
                        self.monto_prima_antiguedad = round(self.antiguedad_anos) * 12 * self.tope_prima_monto * 2
                     else:
                        self.monto_prima_antiguedad = round(self.antiguedad_anos,2) * 12 * self.tope_prima_monto * 2
                 else:
-                    _logger.info('menor')
+                    #_logger.info('menor')
                     if self.round_antiguedad:
                        self.monto_prima_antiguedad = round(self.antiguedad_anos) * 12 * self.sueldo_calculo_monto
                     else:
@@ -231,11 +245,12 @@ class GeneraLiquidaciones(models.TransientModel):
                 self.dias_aguinaldo = delta2.days + 1
 
             if self.contract_id.tablas_cfdi_id:
-                line = self.env['tablas.antiguedades.line'].search([('form_id','=',self.contract_id.tablas_cfdi_id.id),('antiguedad','<=',self.antiguedad_anos+1)],order='antiguedad desc',limit=1)
+                line = self.env['tablas.antiguedades.line'].sudo().search([('form_id','=',self.contract_id.tablas_cfdi_id.id),('antiguedad','<=',self.antiguedad_anos+1)],order='antiguedad desc',limit=1)
                 if line:
                     dias_aguinaldo2 = line.aguinaldo
-                    self.dias_aguinaldo = (dias_aguinaldo2*self.dias_aguinaldo)/365.0
-                    _logger.info('dias %s, dias aguinaldo %s,', self.dias_aguinaldo, dias_aguinaldo2)
+                    dias_faltas = 0
+                    self.dias_aguinaldo = (dias_aguinaldo2* (self.dias_aguinaldo - dias_faltas))/365.0
+                    #_logger.info('dias %s, dias aguinaldo %s,', self.dias_aguinaldo, dias_aguinaldo2)
 
             #dias de vacaciones
             vac_pagada = False
@@ -244,7 +259,7 @@ class GeneraLiquidaciones(models.TransientModel):
                 if str(date_start.day) == '29' and str(date_start.month) == '2':
                      date_start -=  timedelta(days=1)
                 date_start = date_start.replace(last_day.year)
-                _logger.info('last_day %s, date_start %s', last_day, date_start) 
+                #_logger.info('last_day %s, date_start %s', last_day, date_start) 
                 if last_day <= date_start:
                     #_logger.info('last_day <= date_start') 
                     #_logger.info('self.antiguedad_ano %s', self.antiguedad_anos) 
@@ -271,7 +286,7 @@ class GeneraLiquidaciones(models.TransientModel):
 
 
             #dias de vacaciones adicionales entregados y no pagados
-            if self.contract_id.tipo_prima_vacacional == '02':
+            if self.employee_id.tipo_prima_vacacional == '02':
                 ano_buscar = 0
                 if last_day <= date_start:
                     ano_buscar = last_day.year -1
@@ -287,7 +302,7 @@ class GeneraLiquidaciones(models.TransientModel):
             #prima vacacional liquidacion
             self.dias_prima_vac = self.dias_vacaciones * self.prima_vac / 100.0
 
-            self.refresh()
+#            self.refresh()
           
         action = self.sudo().env.ref('nomina_cfdi_ee.action_wizard_liquidacion').read()[0]
         action['res_id'] = self.id
@@ -299,7 +314,8 @@ class GeneraLiquidaciones(models.TransientModel):
     def get_fondo_ahorro(self):
         for record in self:
           if record.employee_id:
-            contract = record.employee_id.contract_ids[0]
+            contract_ids = self.get_contract(record.employee_id, record.fecha_inicio, record.fecha_liquidacion)
+            contract = self.env['hr.version'].browse(contract_ids[0])
             if contract:
                if contract.tablas_cfdi_id:
                    abono = 0
@@ -307,8 +323,8 @@ class GeneraLiquidaciones(models.TransientModel):
                    domain=[('state','=', 'done')]
                    domain.append(('employee_id','=',record.employee_id.id))
                    if contract.tablas_cfdi_id.caja_ahorro_abono:
-                        rules = record.env['hr.salary.rule'].search([('code', '=', contract.tablas_cfdi_id.caja_ahorro_abono.code)], limit=1)
-                        payslips = record.env['hr.payslip'].search(domain)
+                        rules = record.env['hr.salary.rule'].sudo().search([('code', '=', contract.tablas_cfdi_id.caja_ahorro_abono.code)], limit=1)
+                        payslips = record.env['hr.payslip'].sudo().search(domain)
                         payslip_lines = payslips.mapped('line_ids').filtered(lambda x: x.salary_rule_id.id in rules.ids)
                         employees = {}
                         for line in payslip_lines:
@@ -322,8 +338,8 @@ class GeneraLiquidaciones(models.TransientModel):
                                for line in lines:
                                   abono += line.total
                    if contract.tablas_cfdi_id.caja_ahorro_retiro:
-                        rules = record.env['hr.salary.rule'].search([('code', '=', contract.tablas_cfdi_id.caja_ahorro_retiro.code)], limit=1)
-                        payslips = record.env['hr.payslip'].search(domain)
+                        rules = record.env['hr.salary.rule'].sudo().search([('code', '=', contract.tablas_cfdi_id.caja_ahorro_retiro.code)], limit=1)
+                        payslips = record.env['hr.payslip'].sudo().search(domain)
                         payslip_lines = payslips.mapped('line_ids').filtered(lambda x: x.salary_rule_id.id in rules.ids)
                         employees = {}
                         for line in payslip_lines:
@@ -341,3 +357,20 @@ class GeneraLiquidaciones(models.TransientModel):
                return 0
           else:
             return 0
+
+    @api.model
+    def get_contract(self, employee, date_from, date_to):
+        """
+        @param employee: recordset of employee
+        @param date_from: date field
+        @param date_to: date field
+        @return: returns the ids of all the contracts for the given employee that need to be considered for the given dates
+        """
+        # a contract is valid if it ends between the given dates
+        clause_1 = ['&', ('date_end', '<=', date_to), ('date_end', '>=', date_from)]
+        # OR if it starts between the given dates
+        clause_2 = ['&', ('date_start', '<=', date_to), ('date_start', '>=', date_from)]
+        # OR if it starts before the date_from and finish after the date_end (or never finish)
+        clause_3 = ['&', ('date_start', '<=', date_from), '|', ('date_end', '=', False), ('date_end', '>=', date_to)]
+        clause_final = [('employee_id', '=', employee.id), '|', '|'] + clause_1 + clause_2 + clause_3 #('state', '=', 'open'), '|',
+        return self.env['hr.version'].search(clause_final).ids

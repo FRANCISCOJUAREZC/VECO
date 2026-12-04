@@ -48,7 +48,7 @@ class hr_payslip(models.Model):
     rp_cuota_fija = fields.Float('rp_cuota_fija', compute='get_tablas_values')
     rp_porcentaje = fields.Float('rp_porcentaje', compute='get_tablas_values')
     rp_subsidio = fields.Float('rp_subsidio', compute='get_tablas_values')
-    retardo = fields.Boolean(string=_('Retardo'), compute='_get_retardo', default = False)
+    retardo = fields.Boolean('Retardo', compute='_get_retardo', default = False)
 
     
     def compute_sheet(self):
@@ -355,16 +355,25 @@ class hr_payslip(models.Model):
             if payslip.ultima_nomina:
                 grabado_mensual = payslip.rp_gravado + payslip.acum_per_grav
             else:
-                grabado_mensual = payslip.rp_gravado  / payslip.dias_pagar * payslip.contract_id.tablas_cfdi_id.imss_mes
+                if payslip.dias_pagar > 0:
+                    grabado_mensual = payslip.rp_gravado  / payslip.dias_pagar * payslip.contract_id.tablas_cfdi_id.imss_mes
+                else:
+                    grabado_mensual = 0
 
             lines = payslip.contract_id.env['tablas.general.line'].search([('form_id','=',payslip.contract_id.tablas_cfdi_id.id),('lim_inf','<=',grabado_mensual)],order='lim_inf desc',limit=1)
             if lines:
                 payslip.rp_limite_inferior =  lines.lim_inf
                 payslip.rp_cuota_fija =  lines.c_fija
                 payslip.rp_porcentaje =  lines.s_excedente
+            else:
+                payslip.rp_limite_inferior =  0
+                payslip.rp_cuota_fija =  0
+                payslip.rp_porcentaje =  0
             lines2 = payslip.contract_id.env['tablas.subsidio.line'].search([('form_id','=',payslip.contract_id.tablas_cfdi_id.id),('lim_inf','<=',grabado_mensual)],order='lim_inf desc',limit=1)
             if lines2:
-               payslip.rp_subsidio =  lines2.s_mensual
+                payslip.rp_subsidio =  lines2.s_mensual
+            else:
+                payslip.rp_subsidio =  0
 
 
     @api.onchange('date_to')
@@ -440,28 +449,15 @@ class HrPayslipRun(models.Model):
     
 class HrPayslip(models.Model):
     _inherit = 'hr.payslip'
-    
+
     refunded_id = fields.Many2one(
         'hr.payslip',
         string='Refunded Payslip',
         readonly=True
     )
-    
-    
-    def refund_sheet(self):
-        res = super(HrPayslip, self).refund_sheet()
-        self.write({'refunded_id': eval(res['domain'])[0][2][0] or False})
-        return res
 
-    
     def action_payslip_cancel(self):
         for payslip in self:
-            if payslip.refunded_id and payslip.refunded_id.state != 'cancel':
-                raise ValidationError(_("""To cancel the Original Payslip the
-                    Refunded Payslip needs to be canceled first!"""))
-                """
-                     Change by tushar update_posted not availabel in account.journal
-                """
             module = self.env['ir.module.module'].sudo().search([('name','=','hr_payroll_account')])
             if module and module.state == 'installed':
                moves = payslip.mapped('move_id')

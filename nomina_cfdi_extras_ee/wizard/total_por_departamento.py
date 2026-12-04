@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 
-from odoo import models, fields, api
+from odoo import models, fields, api, _
 import xlwt
 from xlwt import easyxf
 import io
 from docutils.nodes import line
 import base64
+from odoo.exceptions import UserError
+
 class TotalPorDepartamento(models.TransientModel):
     _name = 'total.por.departamento'
     _description = 'Total por departamento'
@@ -27,7 +29,7 @@ class TotalPorDepartamento(models.TransientModel):
         worksheet.write(0, 2, 'Dias Pag', header_style)
         col_nm = 3
         if self.hr_payslip_run_ids:
-            #hr_payslip_line_ids=self.hr_payslip_run_ids.slip_ids.details_by_salary_rule_category
+            #hr_payslip_line_ids=self.hr_payslip_run_ids.slip_ids.line_ids
             result = {}
             all_col_list_seq = []
             for line in self.hr_payslip_run_ids.slip_ids.mapped('line_ids').sorted(lambda x:x.sequence):
@@ -43,6 +45,8 @@ class TotalPorDepartamento(models.TransientModel):
                 col_nm += 1    
             result_department={}        
             for line in self.hr_payslip_run_ids.slip_ids:
+                if not line.employee_id.department_id:
+                    raise UserError(_('El empleado %s no tiene departamento asignado.') % (line.employee_id.name))
                 if line.employee_id.department_id.id in result_department.keys():
                     result_department[line.employee_id.department_id.id].append(line)
                 else:
@@ -70,7 +74,7 @@ class TotalPorDepartamento(models.TransientModel):
                     hr_payslips.append(self.env['hr.payslip'].browse(slip))
                 hr_payslips=sorted(hr_payslips, key=lambda x: int(x.employee_id.no_empleado), reverse=False)
                 for slip in hr_payslips:
-                    if slip.state == "cancel":
+                    if slip.state != "done":
                         continue
 #                     if slip.employee_id.no_empleado:
 #                         print(slip.employee_id.no_empleado)
@@ -82,7 +86,7 @@ class TotalPorDepartamento(models.TransientModel):
                     for code in all_col_list_seq:
                         amt = 0  
                         if code in total.keys():
-                            for line in slip.details_by_salary_rule_category:
+                            for line in slip.line_ids:
                                 if line.code == code:
                                     amt = line.total
     #                        amt = slip.get_amount_from_rule_code(code)
@@ -91,7 +95,7 @@ class TotalPorDepartamento(models.TransientModel):
                                     total[code] = total.get(code) + amt
                         else:
                             #amt = slip.get_amount_from_rule_code(code)
-                            for line in slip.details_by_salary_rule_category:
+                            for line in slip.line_ids:
                                 if line.code == code:
                                     amt = line.total
                                     total[code] = amt or 0

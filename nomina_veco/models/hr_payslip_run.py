@@ -26,6 +26,9 @@ class HrPayslipRun(models.Model):
                     delta = self.date_end - self.date_start
                     self.dias_pagar = delta.days + 1
                     self.imss_dias = delta.days + 1
+                elif self.tipo_configuracion.tipo_pago == '03':
+                    self.dias_pagar = 15.21
+                    self.imss_dias = 15.21
                 else:
                     self.dias_pagar = 15.2083
                     self.imss_dias = 15.2083
@@ -35,6 +38,8 @@ class HrPayslipRun(models.Model):
                 elif self.tipo_configuracion.tipo_pago == '02':
                     delta = self.date_end - self.date_start
                     self.dias_pagar = delta.days + 1
+                elif self.tipo_configuracion.tipo_pago == '03':
+                    self.dias_pagar = 30.42
                 else:
                     self.dias_pagar = 30.4166
             else:
@@ -45,7 +50,7 @@ class HrPayslipWorkedDays(models.Model):
     _inherit = 'hr.payslip.worked_days'
     
     number_of_days = fields.Float(string='Number of Days',digits=(0,4))
-	
+
 class ConfiguracionNomina(models.Model):
     _inherit = 'configuracion.nomina'
 

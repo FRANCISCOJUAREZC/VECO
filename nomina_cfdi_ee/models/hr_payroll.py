@@ -6,19 +6,19 @@ import requests
 from lxml import etree
 import datetime
 from datetime import timedelta, date, time
-
+import ast
 from pytz import timezone
 import math
 import urllib.parse
 from odoo import api, fields, models, _
-from odoo.exceptions import UserError, Warning
+from odoo.exceptions import UserError
 from reportlab.graphics.barcode import createBarcodeDrawing
 from reportlab.lib.units import mm
 import logging
 _logger = logging.getLogger(__name__)
 import pytz
 from odoo.tools import DEFAULT_SERVER_DATE_FORMAT as DF, DEFAULT_SERVER_DATETIME_FORMAT as DTF 
-
+from odoo.tools import float_round
 from collections import defaultdict
 
 class HrSalaryRule(models.Model):
@@ -33,21 +33,21 @@ class HrSalaryRule(models.Model):
     forma_pago = fields.Selection(
         selection=[('001', 'Efectivo'), 
                    ('002', 'Especie'),],
-        string=_('Forma de pago'),default='001')
+        string='Forma de pago', default='001')
     exencion = fields.Boolean('Percepción con exención de ISR')
     integrar_al_ingreso = fields.Selection(
         selection=[('001', 'Ordinaria'), 
                    ('002', 'Extraordinaria mensual'),
                    ('003', 'Extraordinaria anual'),
                    ('004', 'Parte exenta por día'),],
-        string=_('Integrar al ingreso gravable como percepción'))
+        string='Integrar al ingreso gravable como percepción')
 #    monto_exencion = fields.Float('Exención (UMA)', digits = (12,3))
     variable_imss = fields.Boolean('Percepción variable para el IMSS')
     variable_imss_tipo = fields.Selection(
         selection=[('001', 'Todo el monto'), 
                    ('002', 'Excedente del (% de UMA)'),
                    ('003', 'Excedente del (% de SBC)'),],
-        string=_('Tipo'),default='001')
+        string='Tipo', default='001')
     variable_imss_monto = fields.Float('Monto')
     integrar_ptu = fields.Boolean('Integrar para el PTU')
     integrar_estatal = fields.Boolean('Integrar para el impuesto estatal')
@@ -64,41 +64,41 @@ class HrPayslip(models.Model):
     tipo_nomina = fields.Selection(
         selection=[('O', 'Nómina ordinaria'), 
                    ('E', 'Nómina extraordinaria'),],
-        string=_('Tipo de nómina'), required=True, default='O'
+        string='Tipo de nómina', required=True, default='O'
     )
 
     estado_factura = fields.Selection(
         selection=[('factura_no_generada', 'Factura no generada'), ('factura_correcta', 'Factura correcta'), 
                    ('problemas_factura', 'Problemas con la factura'), ('factura_cancelada', 'Factura cancelada')],
-        string=_('Estado de factura'),
+        string='Estado de factura',
         default='factura_no_generada',
         readonly=True,
     )
-    imss_dias = fields.Float('Cotizar en el IMSS',default='15') #, readonly=True) 
+    imss_dias = fields.Float('Cotizar en el IMSS',default='15') #, readonly=True)
     imss_mes = fields.Float('Dias a cotizar en el mes',default='30') #, readonly=True)
     nomina_cfdi = fields.Boolean('Nomina CFDI')
     qrcode_image = fields.Binary("QRCode")
-    qr_value = fields.Char(string=_('QR Code Value'))
-    numero_cetificado = fields.Char(string=_('Numero de cetificado'))
-    cetificaso_sat = fields.Char(string=_('Cetificao SAT'))
-    folio_fiscal = fields.Char(string=_('Folio Fiscal'), readonly=True)
-    fecha_certificacion = fields.Char(string=_('Fecha y Hora Certificación'))
-    cadena_origenal = fields.Char(string=_('Cadena Origenal del Complemento digital de SAT'))
-    selo_digital_cdfi = fields.Char(string=_('Selo Digital del CDFI'))
-    selo_sat = fields.Char(string=_('Selo del SAT'))
-    moneda = fields.Char(string=_('Moneda'))
-    tipocambio = fields.Char(string=_('TipoCambio'))
-    folio = fields.Char(string=_('Folio'))
-    version = fields.Char(string=_('Version'))
-    serie_emisor = fields.Char(string=_('Serie'))
-    invoice_datetime = fields.Char(string=_('fecha factura'))
-    rfc_emisor = fields.Char(string=_('RFC'))
+    qr_value = fields.Char(string='QR Code Value')
+    numero_cetificado = fields.Char(string='Numero de cetificado')
+    cetificaso_sat = fields.Char(string='Cetificao SAT')
+    folio_fiscal = fields.Char(string='Folio Fiscal', readonly=True)
+    fecha_certificacion = fields.Char(string='Fecha y Hora Certificación')
+    cadena_origenal = fields.Char(string='Cadena Origenal del Complemento digital de SAT')
+    selo_digital_cdfi = fields.Char(string='Selo Digital del CDFI')
+    selo_sat = fields.Char(string='Selo del SAT')
+    moneda = fields.Char(string='Moneda')
+    tipocambio = fields.Char(string='TipoCambio')
+    folio = fields.Char(string='Folio')
+    version = fields.Char(string='Version')
+    serie_emisor = fields.Char(string='Serie')
+    invoice_datetime = fields.Char(string='fecha factura')
+    rfc_emisor = fields.Char(string='RFC')
     total_nomina = fields.Float('Total a pagar')
     subtotal = fields.Float('Subtotal')
     descuento = fields.Float('Descuento')
-    #deducciones_lines = []
-    number_folio = fields.Char(string=_('No. Folio'), compute='_get_number_folio')
-    fecha_factura = fields.Datetime(string=_('Fecha Factura'))
+    number_folio = fields.Char(string='No. Folio', compute='_get_number_folio')
+    fecha_factura = fields.Datetime(string='Fecha Factura')
+
     subsidio_periodo = fields.Float('subsidio_periodo')
     isr_periodo = fields.Float('isr_periodo')
     retencion_subsidio_pagado = fields.Float('retencion_subsidio_pagado')
@@ -127,29 +127,28 @@ class HrPayslip(models.Model):
     pat_cesantia_vejez = fields.Float(string='Cesantia y vejez.')
     pat_infonavit = fields.Float(string='INFONAVIT')
     pat_total = fields.Float(string='IMSS patron')
-
     forma_pago = fields.Selection(
         selection=[('99', '99 - Por definir'),],
-        string=_('Forma de pago'),default='99',
-    )	
+        string='Forma de pago', default='99',
+    )
     tipo_comprobante = fields.Selection(
         selection=[('N', 'Nómina'),],
-        string=_('Tipo de comprobante'),default='N',
-    )	
+        string='Tipo de comprobante', default='N',
+    )
     tipo_relacion = fields.Selection(
         selection=[('04', 'Sustitución de los CFDI previos'),],
-        string=_('Tipo relación'),
+        string='Tipo relación',
     )
-    uuid_relacionado = fields.Char(string=_('CFDI Relacionado'))
+    uuid_relacionado = fields.Char(string='CFDI Relacionado')
     methodo_pago = fields.Selection(
-        selection=[('PUE', _('Pago en una sola exhibición')),],
-        string=_('Método de pago'), default='PUE',
-    )	
-    uso_cfdi = fields.Selection(
-        selection=[('P01', _('Por definir')),('CN01', _('Nomina')),],
-        string=_('Uso CFDI (cliente)'),default='CN01',
+        selection=[('PUE', 'Pago en una sola exhibición'),],
+        string='Método de pago', default='PUE',
     )
-    fecha_pago = fields.Date(string=_('Fecha de pago'))
+    uso_cfdi = fields.Selection(
+        selection=[('P01', 'Por definir'),('CN01', 'Nomina'),],
+        string='Uso CFDI (cliente)', default='CN01',
+    )
+    fecha_pago = fields.Date('Fecha de pago')
     dias_pagar = fields.Float('Pagar en la nomina')
     ultima_nomina = fields.Boolean(string='Última nómina del mes')
     acum_per_totales = fields.Float('Percepciones totales', readonly=True)
@@ -158,7 +157,7 @@ class HrPayslip(models.Model):
     acum_isr_antes_subem  = fields.Float('ISR antes de SUBEM', readonly=True)
     acum_subsidio_aplicado  = fields.Float('Subsidio aplicado', readonly=True)
     acum_fondo_ahorro = fields.Float('Acumulado Caja/Fondo ahorro', readonly=True)
-    dias_periodo = fields.Float(string=_('Dias en el periodo'), compute='_get_dias_periodo')
+    dias_periodo = fields.Float('Dias en el periodo', compute='_get_dias_periodo')
     isr_ajustar = fields.Boolean(string='Ajustar ISR (mensual)')
     acum_sueldo = fields.Float('Sueldo', readonly=True)
 
@@ -188,14 +187,15 @@ class HrPayslip(models.Model):
                    ('11', 'Noviembre / Periodo 11'),
                    ('12', 'Diciembre / Periodo 12'),
                    ],
-        string=_('Mes de la nómina'))
+        string='Mes de la nómina')
     nom_liquidacion = fields.Boolean(string='Nomina de liquidacion', default=False)
     periodicidad_pago = fields.Char(
-        string=_('Periodicidad de pago CFDI'), compute='_get_periodicidad',
+        'Periodicidad de pago CFDI', compute='_get_periodicidad',
     )
     dias_infonavit = fields.Float('Días INFONAVIT')
-    cumpleanos = fields.Boolean(string=_('Cumpleaños'), compute='_get_cumpleanos', default = False)
+    cumpleanos = fields.Boolean('Cumpleaños', compute='_get_cumpleanos', default = False)
     total_nom = fields.Float('Total')
+    dias_pagar_incapacidad = fields.Integer("Dias incapacidad a pagar")
 
     def get_amount_from_rule_code(self, rule_code):
         line = self.env['hr.payslip.line'].search([('slip_id', '=', self.id), ('code', '=', rule_code)])
@@ -206,9 +206,17 @@ class HrPayslip(models.Model):
 
     def _get_worked_day_lines_values(self, domain=None):
         self.ensure_one()
+        if self.country_code != 'MX':
+            return super(HrPayslip,self)._get_worked_day_lines_values()
         res = []
         hours_per_day = self._get_worked_day_lines_hours_per_day()
-        work_hours = self.contract_id._get_work_hours(self.date_from, self.date_to, domain=domain)
+
+        slip_tz = pytz.timezone(self.version_id.resource_calendar_id.tz)
+        utc = pytz.timezone('UTC')
+        date_from = slip_tz.localize(datetime.datetime.combine(self.date_from, time.min)).astimezone(utc).replace(tzinfo=None)
+        date_to = slip_tz.localize(datetime.datetime.combine(self.date_to, time.max)).astimezone(utc).replace(tzinfo=None)
+
+        work_hours = self.version_id._get_work_hours(date_from, date_to, domain=domain)
         work_hours_ordered = sorted(work_hours.items(), key=lambda x: x[1])
         biggest_work = work_hours_ordered[-1][0] if work_hours_ordered else 0
         add_days_rounding = 0
@@ -222,20 +230,19 @@ class HrPayslip(models.Model):
         proporcional = 0
         falta_days = 0
         work_data_days = 0
-        if self.contract_id.semana_inglesa:
-            factor = 7.0/5.0
-        else:
-            factor = 7.0/6.0
-
-        if self.contract_id.periodicidad_pago == '04':
-            dias_pagar = 15.2083
-            factor = 1.1667
-        elif self.contract_id.periodicidad_pago == '02':
-            dias_pagar = 7.0192
-            factor = 1.1667
+        if self.employee_id.periodicidad_pago == '02' and self.employee_id.septimo_dia:
+            if self.employee_id.tipo_semana == '02':
+                factor = 7.0/5.0
+            elif self.employee_id.tipo_semana == '03':
+                factor = 7.0/4.0
+            else:
+                factor = 7.0/6.0
+        if self.employee_id.periodicidad_pago == '04':
+            dias_pagar = 15
+        elif self.employee_id.periodicidad_pago == '02':
+            dias_pagar = 7
         else:
             dias_pagar = (self.date_to - self.date_from).days + 1
-
         for work_entry_type_id, hours in work_hours_ordered:
             work_entry_type = self.env['hr.work.entry.type'].browse(work_entry_type_id)
             days = round(hours / hours_per_day, 5) if hours_per_day else 0
@@ -249,7 +256,6 @@ class HrPayslip(models.Model):
                 'number_of_days': day_rounded,
                 'number_of_hours': hours,
             }
-            _logger.info('dias trabajados %s -- %s', work_entry_type.name, day_rounded)
 
             #sacar calculos
             if work_entry_type:
@@ -257,14 +263,14 @@ class HrPayslip(models.Model):
                         falta_days += day_rounded * factor
                         leave_days += day_rounded * factor
                         attendance_line.update({'number_of_days': day_rounded * factor})
-                        if self.contract_id.septimo_dia:
-                            proporcional += (hours / work_hours) * factor
+                        if self.employee_id.septimo_dia:
+                            proporcional += (hours / hours_per_day) * factor if hours_per_day else 0
                     elif work_entry_type.code == 'INC_EG' or work_entry_type.code == 'INC_RT' or work_entry_type.code == 'INC_MAT':
                         leave_days += day_rounded
-                        if self.contract_id.incapa_sept_dia:
+                        if self.employee_id.incapa_sept_dia:
                             inc_days += day_rounded
                     elif work_entry_type.code == 'VAC':
-                        if self.contract_id.periodicidad_pago == '04':
+                        if self.employee_id.periodicidad_pago == '04':
                            factor2 = 1
                         else:
                            factor2 = 1.0027
@@ -273,26 +279,26 @@ class HrPayslip(models.Model):
                         attendance_line.update({'number_of_days': day_rounded * factor2})
                     if work_entry_type.code == 'WORK100':
                         work_data_days = day_rounded
-                        _logger.info('work_data_days %s', work_data_days)
             res.append(attendance_line)
 
         # ajuste en caso de nuevo ingreso
         nvo_ingreso = False
-        date_start_1 = self.contract_id.date_start
+        date_start_1 = self.employee_id.contract_date_start
         d_from_1 = fields.Date.from_string(self.date_from)
         d_to_1 = fields.Date.from_string(self.date_to)
         if date_start_1 > d_from_1:
             work_data_days =  (self.date_to - date_start_1).days + 1
             nvo_ingreso = True
-        if self.contract_id.date_end:
+        if self.employee_id.contract_date_end:
             if d_to_1 > date_start_1:
-               work_data_days =  (self.contract_id.date_end - self.date_from).days + 1
+               work_data_days =  (self.employee_id.contract_date_end - self.date_from).days + 1
                nvo_ingreso = True
 
+        number_of_days = 0
         if work_data_days < 100:
             #periodo para nómina quincenal
-               if self.contract_id.periodicidad_pago == '04':
-                   if self.contract_id.tipo_pago == '01' and nb_of_days < 17:
+               if self.employee_id.periodicidad_pago == '04':
+                   if self.employee_id.tipo_pago == '01' and nb_of_days < 17:
                       total_days = work_data_days + leave_days
                       if total_days != 15 or leave_days != 0:
                          if leave_days == 0 and not nvo_ingreso:
@@ -303,7 +309,7 @@ class HrPayslip(models.Model):
                             number_of_days = 15 - leave_days
                       else:
                          number_of_days = work_data_days
-                      if self.contract_id.sept_dia:
+                      if self.employee_id.sept_dia:
                          aux = 2.5
                          number_of_days -=  aux
                          work_entry_type = self.env['hr.work.entry.type'].sudo().search([('code','=','SEPT')])
@@ -314,7 +320,7 @@ class HrPayslip(models.Model):
                              'number_of_hours': round(aux*8,2),
                          }
                          res.append(attendances)
-                   elif self.contract_id.tipo_pago == '03' and nb_of_days < 17:
+                   elif self.employee_id.tipo_pago == '03' and nb_of_days < 17:
                       total_days = work_data_days + leave_days
                       if total_days != 15.2083 or leave_days != 0:
                          if leave_days == 0  and not nvo_ingreso:
@@ -325,7 +331,7 @@ class HrPayslip(models.Model):
                             number_of_days = 15.2083 - leave_days
                       else:
                          number_of_days = work_data_days * 15.2083 / 15
-                      if self.contract_id.sept_dia:
+                      if self.employee_id.sept_dia:
                          aux = 2.21
                          number_of_days -=  aux
                          work_entry_type = self.env['hr.work.entry.type'].sudo().search([('code','=','SEPT')])
@@ -349,44 +355,67 @@ class HrPayslip(models.Model):
                       else:
                          number_of_days = work_data_days
                #calculo para nóminas semanales
-               elif self.contract_id.periodicidad_pago == '02' and nb_of_days < 8:
+               elif self.employee_id.periodicidad_pago == '02' and nb_of_days < 8:
                    number_of_days = work_data_days
-                ##   if contract.septimo_dia: #falta proporcional por septimo día
+                ##   if employee_id.septimo_dia: #falta proporcional por septimo día
                    total_days = work_data_days + leave_days
-                   if total_days != 7.0192 or leave_days != 0:
+                   if total_days != 7 or leave_days != 0:
                       if leave_days == 0 and not nvo_ingreso:
-                         number_of_days = 7.0192
+                         number_of_days = 7
                       elif nvo_ingreso:
-                         number_of_days = work_data_days * 7.0192 / 7 - leave_days
+                         number_of_days = work_data_days - leave_days
+                         if employee_id.sept_dia:
+                            number_of_days += 1
                       else:
-                         number_of_days = 7.0192 - leave_days
+                         if self.employee_id.work_entry_source != 'attendance':
+                            number_of_days = 7 - leave_days
+                         else:
+                            number_of_days = work_data['days']
                    else:
-                      number_of_days = work_data_days * 7.0192 / 7
-                   if self.contract_id.sept_dia: # septimo día
+                      number_of_days = work_data_days
+                   if self.employee_id.sept_dia: # septimo día separado
                       if number_of_days == 0:
                          if leave_days != 7:
                             number_of_days = work_data_days
-                      if self.contract_id.semana_inglesa:
+                      if self.employee_id.tipo_semana == '02':
                          aux = number_of_days / 7 * 2
+                      elif self.employee_id.tipo_semana == '03':
+                         aux = number_of_days / 7 * 3
                       else:
                          aux = number_of_days - int(number_of_days)
-                      #_logger.info('number_of_days %s  aux %s', number_of_days, aux)
                       if aux > 0:
                          number_of_days -=  aux
                       elif number_of_days > 0:
-                         if self.contract_id.semana_inglesa:
+                         if self.employee_id.tipo_semana == '02': # 5 días laborados x 2 de descanso
                             number_of_days -= 2
-                            if self.contract_id.incapa_sept_dia:
+                            if self.employee_id.incapa_sept_dia:
                                aux = (number_of_days + inc_days + vac_days) / 5
                             else:
-                               aux = (number_of_days + vac_days)/ 5
-                         else:
-                            if not nvo_ingreso:
-                               number_of_days -= 1
-                            if self.contract_id.incapa_sept_dia:
-                               aux = (number_of_days + inc_days + vac_days) / 6
+                               if self.employee_id.septimo_dia:
+                                  aux = (number_of_days + vac_days)/ 5
+                               else:
+                                  aux = 2
+                         elif self.employee_id.tipo_semana == '03': # 4 días laborados x 3 de descanso
+                            number_of_days -= 3
+                            if self.employee_id.incapa_sept_dia:
+                               aux = (number_of_days + inc_days + vac_days) / 4
                             else:
-                               aux = (number_of_days + vac_days)/ 6
+                               if self.employee_id.septimo_dia:
+                                  aux = (number_of_days + vac_days)/ 4
+                               else:
+                                  aux = 3
+                         else:
+                            number_of_days -= 1
+                            if self.employee_id.incapa_sept_dia:
+                               if inc_days >= 6:
+                                  aux = 0
+                               else:
+                                  aux = (number_of_days + vac_days) / 6
+                            else:
+                               if self.employee_id.septimo_dia:
+                                  aux = (number_of_days + vac_days + inc_days)/ 6
+                               else:
+                                  aux = 1
                       work_entry_type = self.env['hr.work.entry.type'].sudo().search([('code','=','SEPT')])
                       attendances = {
                           'sequence': work_entry_type.sequence,
@@ -401,8 +430,8 @@ class HrPayslip(models.Model):
                       if falta_days >= 6 or inc_days >= 6 or vac_days >= 6:
                          number_of_days = 0
                #calculo para nóminas mensuales
-               elif self.contract_id.periodicidad_pago == '05':
-                  if self.contract_id.tipo_pago == '01':
+               elif self.employee_id.periodicidad_pago == '05':
+                  if self.employee_id.conteo_dias == '01':
                       total_days = work_data_days + leave_days
                       if total_days != 30:
                          if leave_days == 0 and not nvo_ingreso:
@@ -411,7 +440,9 @@ class HrPayslip(models.Model):
                             number_of_days = work_data_days - leave_days
                          else:
                             number_of_days = 30 - leave_days
-                  elif self.contract_id.tipo_pago == '03':
+                      else:
+                         number_of_days = 30
+                  elif self.employee_id.conteo_dias == '03':
                       total_days = work_data_days + leave_days
                       if total_days != 30.42:
                          if leave_days == 0  and not nvo_ingreso:
@@ -423,7 +454,7 @@ class HrPayslip(models.Model):
                       else:
                          number_of_days = work_data_days * 30.42 / 30
                   else:
-                      dias_periodo = (date_to - self.contract_id.date_start).days + 1
+                      dias_periodo = (date_to - date_from).days + 1
                       total_days = work_data_days + leave_days
                       if total_days != dias_periodo:
                          if leave_days == 0  and not nvo_ingreso:
@@ -437,14 +468,17 @@ class HrPayslip(models.Model):
                else:
                   number_of_days = work_data_days
         else:
-               date_start = self.contract_id.date_start
+            if self.employee_id.work_entry_source != 'attendance':
+               date_start = self.employee_id.contract_date_start
                if date_start:
-                   d_from = fields.Date.from_string(self.date_from)
-                   d_to = fields.Date.from_string(self.date_to)
+                   d_from = fields.Date.from_string(date_from)
+                   d_to = fields.Date.from_string(date_to)
                if date_start > self.date_from:
-                   number_of_days =  (self.date_to - date_start).days + 1 - leave_days
+                   number_of_days = (d_to - date_start).days + 1 - leave_days
                else:
-                   number_of_days =  (self.date_to - self.date_from).days + 1 - leave_days
+                   number_of_days = (d_to - d_from).days + 1 - leave_days
+            else:
+                number_of_days =  (self.date_to - self.date_from).days + 1 - leave_days
 
         #cambiar el que ya estaba esrito
         #if number_of_days != work_data_days:
@@ -462,7 +496,9 @@ class HrPayslip(models.Model):
         res = []
         # fill only if the contract as a working schedule linked
         self.ensure_one()
-        contract = self.contract_id
+        if self.country_code != 'MX':
+            return super(HrPayslip,self)._get_worked_day_lines()
+        contract = self.version_id
         if contract.resource_calendar_id:
             res = self._get_worked_day_lines_values(domain=domain)
             if not check_out_of_contract:
@@ -485,7 +521,7 @@ class HrPayslip(models.Model):
             nb_of_days = (day_to - day_from).days + 1
 
             # compute Prima vacacional en fecha correcta
-            if contract.tipo_prima_vacacional == '01':
+            if self.employee_id.tipo_prima_vacacional == '01':
                 date_start = contract.date_start
                 if date_start:
                     d_from = fields.Date.from_string(self.date_from)
@@ -515,7 +551,7 @@ class HrPayslip(models.Model):
                             res.append(attendances)
 
             # compute Prima vacacional
-            if contract.tipo_prima_vacacional == '03':
+            if self.employee_id.tipo_prima_vacacional == '03':
                 date_start = contract.date_start
                 if date_start:
                     d_from = fields.Date.from_string(self.date_from)
@@ -546,7 +582,7 @@ class HrPayslip(models.Model):
                             res.append(attendances)
 
             # compute Prima dominical
-            if contract.prima_dominical:
+            if self.employee_id.prima_dominical:
                 domingos = 0
                 d_from = fields.Date.from_string(self.date_from)
                 d_to = fields.Date.from_string(self.date_to)
@@ -564,7 +600,7 @@ class HrPayslip(models.Model):
                 res.append(attendances)
 
             #Compute horas extas
-            horas = horas_obj.search([('employee_id','=',contract.employee_id.id),('fecha','>=',self.date_from), ('fecha', '<=', self.date_to),('state','=','done')])
+            horas = horas_obj.search([('employee_id','=',self.employee_id.id),('fecha','>=',self.date_from), ('fecha', '<=', self.date_to),('state','=','done')])
             horas_by_tipo_de_horaextra = defaultdict(list)
             for h in horas:
                 horas_by_tipo_de_horaextra[h.tipo_de_hora].append(h.horas)
@@ -588,7 +624,7 @@ class HrPayslip(models.Model):
    # @api.onchange('contract_id')
     def _get_periodicidad(self):
         for invoice in self:
-          invoice.periodicidad_pago = invoice.contract_id.periodicidad_pago
+          invoice.periodicidad_pago = invoice.employee_id.periodicidad_pago
 
     def set_fecha_pago(self, payroll_name):
             values = {
@@ -608,29 +644,30 @@ class HrPayslip(models.Model):
     def _get_dias_periodo(self):
         self.dias_periodo = 0
         if self.mes:
-            line = self.contract_id.env['tablas.periodo.mensual'].search([('form_id','=',self.contract_id.tablas_cfdi_id.id),('mes','=',self.mes)],limit=1)
+            line = self.employee_id.env['tablas.periodo.mensual'].search([('form_id','=',self.employee_id.tablas_cfdi_id.id),('mes','=',self.mes)],limit=1)
             if line:
                 self.dias_periodo = line.no_dias
             else:
                 raise UserError(_('No están configurados correctamente los periodos en las tablas CFDI'))
 
-    @api.model
-    def create(self, vals):
-        if not vals.get('fecha_pago') and vals.get('date_to'):
-            vals.update({'fecha_pago': vals.get('date_to')})
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+           if not vals.get('fecha_pago') and vals.get('date_to'):
+               vals.update({'fecha_pago': vals.get('date_to')})
             
-        res = super(HrPayslip, self).create(vals)
+        res = super(HrPayslip, self).create(vals_list)
         return res
-    
-    @api.depends('number')
+
+    @api.depends('name')
     def _get_number_folio(self):
         for payslip in self:
-           if payslip.number:
-               payslip.number_folio = payslip.number.replace('SLIP','').replace('NOM','').replace('/','')
+           if payslip.name:
+               payslip.number_folio = payslip.name.replace('SLIP','').replace('NOM','').replace('/','')
            else:
                raise UserError(_('La nómina no tiene un número asignado.'))
 
-    @api.returns('self', lambda value: value.id)
+#    @api.returns('self', lambda value: value.id)
     def copy(self, default=None):
         default = dict(default or {})
         if self.estado_factura == 'factura_correcta' or self.estado_factura == 'factura_cancelada':
@@ -642,13 +679,13 @@ class HrPayslip(models.Model):
 
     def _get_fondo_ahorro(self):
         total = 0
-        if self.employee_id and self.contract_id.tablas_cfdi_id:
+        if self.employee_id and self.employee_id.tablas_cfdi_id:
             abono = 0
             retiro = 0
             domain=[('state','=', 'done')]
             domain.append(('employee_id','=',self.employee_id.id))
-            if self.contract_id.tablas_cfdi_id.caja_ahorro_abono:
-                        rules = self.env['hr.salary.rule'].search([('code', '=', self.contract_id.tablas_cfdi_id.caja_ahorro_abono.code)])
+            if self.employee_id.tablas_cfdi_id.caja_ahorro_abono:
+                        rules = self.env['hr.salary.rule'].search([('code', '=', self.employee_id.tablas_cfdi_id.caja_ahorro_abono.code)])
                         payslips = self.env['hr.payslip'].search(domain)
                         payslip_lines = payslips.mapped('line_ids').filtered(lambda x: x.salary_rule_id.id in rules.ids)
                         employees = {}
@@ -662,8 +699,8 @@ class HrPayslip(models.Model):
                             for payslip2,lines in payslips.items():
                                for line in lines:
                                   abono += line.total
-            if self.contract_id.tablas_cfdi_id.caja_ahorro_retiro:
-                        rules = self.env['hr.salary.rule'].search([('code', '=', self.contract_id.tablas_cfdi_id.caja_ahorro_retiro.code)])
+            if self.employee_id.tablas_cfdi_id.caja_ahorro_retiro:
+                        rules = self.env['hr.salary.rule'].search([('code', '=', self.employee_id.tablas_cfdi_id.caja_ahorro_retiro.code)])
                         payslips = self.env['hr.payslip'].search(domain)
                         payslip_lines = payslips.mapped('line_ids').filtered(lambda x: x.salary_rule_id.id in rules.ids)
                         employees = {}
@@ -681,17 +718,17 @@ class HrPayslip(models.Model):
 
     def acumulado_mes(self, codigo):
         total = 0
-        if self.employee_id and self.contract_id.tablas_cfdi_id:
-            mes_actual = self.contract_id.tablas_cfdi_id.tabla_mensual.search([('mes', '=', self.mes), ('form_id', '=', self.contract_id.tablas_cfdi_id.id)],limit =1)
+        if self.employee_id and self.employee_id.tablas_cfdi_id:
+            mes_actual = self.employee_id.tablas_cfdi_id.tabla_mensual.search([('mes', '=', self.mes), ('form_id', '=', self.employee_id.tablas_cfdi_id.id)],limit =1)
             date_start = mes_actual.dia_inicio # self.date_from
             date_end = mes_actual.dia_fin #self.date_to
             domain=[('state','in', ['paid', 'done'])]
             if date_start:
-                domain.append(('fecha_pago','>=',date_start))
+                domain.append(('date_from','>=',date_start))
             if date_end:
-                domain.append(('fecha_pago','<=',date_end))
+                domain.append(('date_to','<=',date_end))
             domain.append(('employee_id','=',self.employee_id.id))
-            if not self.contract_id.calc_isr_extra:
+            if not self.employee_id.calc_isr_extra:
                domain.append(('tipo_nomina','=','O'))
             rules = self.env['hr.salary.rule'].search([('code', '=', codigo)])
             payslips = self.env['hr.payslip'].search(domain)
@@ -712,17 +749,17 @@ class HrPayslip(models.Model):
 
     def mensual(self, employee_id, contract_id, mes, codigo):
         total = 0
-        if employee_id and contract_id.tablas_cfdi_id:
-            mes_actual = contract_id.tablas_cfdi_id.tabla_mensual.search([('mes', '=', mes), ('form_id', '=', contract_id.tablas_cfdi_id.id)],limit =1)
+        if employee_id and employee_id.tablas_cfdi_id:
+            mes_actual = employee_id.tablas_cfdi_id.tabla_mensual.search([('mes', '=', mes), ('form_id', '=', employee_id.tablas_cfdi_id.id)],limit =1)
             date_start = mes_actual.dia_inicio # self.date_from
             date_end = mes_actual.dia_fin #self.date_to
             domain=[('state','in', ['paid', 'done'])]
             if date_start:
-                domain.append(('fecha_pago','>=',date_start))
+                domain.append(('date_from','>=',date_start))
             if date_end:
-                domain.append(('fecha_pago','<=',date_end))
+                domain.append(('date_to','<=',date_end))
             domain.append(('employee_id','=',employee_id.id))
-            if not contract_id.calc_isr_extra:
+            if not employee_id.calc_isr_extra:
                domain.append(('tipo_nomina','=','O'))
             rules = self.env['hr.salary.rule'].search([('code', '=', codigo)])
             payslips = self.env['hr.payslip'].search(domain)
@@ -743,14 +780,14 @@ class HrPayslip(models.Model):
 
     def anual(self, employee_id, contract_id, date_from, codigo):
         total = 0
-        if employee_id and contract_id.tablas_cfdi_id:
+        if employee_id and employee_id.tablas_cfdi_id:
             date_start = date(fields.Date.from_string(date_from).year, 1, 1)
             date_end = date(fields.Date.from_string(date_from).year, 12, 31)
             domain=[('state','in', ['paid', 'done'])]
             if date_start:
-                domain.append(('fecha_pago','>=',date_start))
+                domain.append(('date_from','>=',date_start))
             if date_end:
-                domain.append(('fecha_pago','<=',date_end))
+                domain.append(('date_to','<=',date_end))
             domain.append(('employee_id','=',employee_id.id))
             if codigo != 'ISR2':
                rules = self.env['hr.salary.rule'].search([('code', '=', codigo)])
@@ -786,14 +823,14 @@ class HrPayslip(models.Model):
 
     def acumulado_anual(self, codigo):
         total = 0
-        if self.employee_id and self.contract_id.tablas_cfdi_id:
+        if self.employee_id and self.employee_id.tablas_cfdi_id:
             date_start = date(fields.Date.from_string(self.date_from).year, 1, 1)
             date_end = date(fields.Date.from_string(self.date_from).year, 12, 31)
             domain=[('state','in', ['paid', 'done'])]
             if date_start:
-                domain.append(('fecha_pago','>=',date_start))
+                domain.append(('date_from','>=',date_start))
             if date_end:
-                domain.append(('fecha_pago','<=',date_end))
+                domain.append(('date_to','<=',date_end))
             domain.append(('employee_id','=',self.employee_id.id))
             if codigo != 'ISR2':
                rules = self.env['hr.salary.rule'].search([('code', '=', codigo)])
@@ -851,12 +888,17 @@ class HrPayslip(models.Model):
          self.acum_prima_vac_exento = self.acumulado_anual('PE010')
 
     def _validate_slip_fields(self):
-         if not self.contract_id:
+         if not self.version_id:
              raise UserError(_('El empleado %s no tiene contrato asignado.') % (self.employee_id.name))
-         if not self.contract_id.tablas_cfdi_id:
+         if not self.version_id.tablas_cfdi_id:
              raise UserError(_('El empleado %s no tiene tablas CFDI asignado en el contrato.') % (self.employee_id.name))
-         if self.dias_pagar <= 0:
-             raise UserError(_('El empleado %s no tiene asignados días a pagar.') % (self.employee_id.name))
+#         if self.dias_pagar <= 0:
+#             raise UserError(_('El empleado %s no tiene asignados días a pagar.') % (self.employee_id.name))
+
+
+    @api.model
+    def _get_nomina_template(self):
+        return 'nomina_cfdi_ee.cfdi_nomina'
 
     def send_nomina(self):
         self.ensure_one()
@@ -866,7 +908,7 @@ class HrPayslip(models.Model):
         ctx = dict()
         ctx.update({
             'default_model': 'hr.payslip',
-            'default_res_id': self.id,
+            'default_res_ids': [self.id],
             'default_use_template': bool(template),
             'default_template_id': template.id,
             'default_composition_mode': 'comment',
@@ -886,18 +928,22 @@ class HrPayslip(models.Model):
     def action_payslip_done(self):
         res = super(HrPayslip,self).action_payslip_done()
         for rec in self:
+            if rec.country_code != 'MX':
+               return super(HrPayslip,rec).action_payslip_done()
             rec._get_fondo_ahorro()
         return res
 
-    def action_cfdi_nomina_generate(self):
-        return
-
     def compute_sheet(self):
         for invoice in self:
+            if invoice.country_code != 'MX':
+               return super(HrPayslip,invoice).compute_sheet()
             invoice._validate_slip_fields()
             invoice._get_acumulados_mensual()
             invoice._get_acumulados_anual()
             invoice._get_acumulado_prima_vac()
+#            invoice.compania_padre = invoice.company_id.sudo().parent_ids[::-1].filtered('partner_id.vat')[:1] or invoice.company_id
+#            if not invoice.compania_padre:
+#                invoice.compania_padre = invoice.company_id.id
 
         res = super(HrPayslip, self).compute_sheet()
         for rec in self:
@@ -917,8 +963,8 @@ class HrPayslip(models.Model):
                 if line.code == 'EFECT':
                    #_logger.info('codigo %s monto %s', line.code, line.total)
                    line.update({'total': line.total - total, 'amount': line.total - total})
-                   line.refresh()
-            rec.refresh()
+#                   line.refresh()
+#            rec.refresh()
             #quitar prestamos cuando nomina en cero
             if rec.total_nom <= 0 and rec.aplicar_descuentos:
                rec.aplicar_descuentos = False
@@ -954,46 +1000,58 @@ class HrPayslip(models.Model):
         #salario_cotizado = self.contract_id.sueldo_base_cotizacion
         base_calculo = 0
         base_execente = 0
-        if self.contract_id.sueldo_base_cotizacion < 25 * self.contract_id.tablas_cfdi_id.uma:
-            base_calculo = self.contract_id.sueldo_base_cotizacion
+        if self.employee_id.sueldo_base_cotizacion < 25 * self.employee_id.tablas_cfdi_id.uma:
+            base_calculo = self.employee_id.sueldo_base_cotizacion
         else:
-            base_calculo = 25 * self.contract_id.tablas_cfdi_id.uma
+            base_calculo = 25 * self.employee_id.tablas_cfdi_id.uma
 
-        if base_calculo > 3 * self.contract_id.tablas_cfdi_id.uma:
-            base_execente = base_calculo - 3 * self.contract_id.tablas_cfdi_id.uma
+        if base_calculo > 3 * self.employee_id.tablas_cfdi_id.uma:
+            base_execente = base_calculo - 3 * self.employee_id.tablas_cfdi_id.uma
 
         if self.employee_id.regimen == '02' or self.employee_id.regimen == '13':
-            self.emp_exedente_smg = round(dias_completos * self.contract_id.tablas_cfdi_id.enf_mat_excedente_e/100 * base_execente,2)
-            self.emp_prest_dinero = round(dias_completos * self.contract_id.tablas_cfdi_id.enf_mat_prestaciones_e/100 * base_calculo,2)
-            self.emp_esp_pens = round(dias_completos * self.contract_id.tablas_cfdi_id.enf_mat_gastos_med_e/100 * base_calculo,2)
-            self.emp_invalidez_vida = round(dias_laborados * self.contract_id.tablas_cfdi_id.inv_vida_e/100 * base_calculo,2)
-            self.emp_cesantia_vejez = round(dias_laborados * self.contract_id.tablas_cfdi_id.cesantia_vejez_e/100 * base_calculo,2)
+            self.emp_exedente_smg = round(dias_completos * self.employee_id.tablas_cfdi_id.enf_mat_excedente_e/100 * base_execente,2)
+            self.emp_prest_dinero = round(dias_completos * self.employee_id.tablas_cfdi_id.enf_mat_prestaciones_e/100 * base_calculo,2)
+            self.emp_esp_pens = round(dias_completos * self.employee_id.tablas_cfdi_id.enf_mat_gastos_med_e/100 * base_calculo,2)
+            self.emp_invalidez_vida = round(dias_laborados * self.employee_id.tablas_cfdi_id.inv_vida_e/100 * base_calculo,2)
+            self.emp_cesantia_vejez = round(dias_laborados * self.employee_id.tablas_cfdi_id.cesantia_vejez_e/100 * base_calculo,2)
             self.emp_total = self.emp_exedente_smg + self.emp_prest_dinero + self.emp_esp_pens + self.emp_invalidez_vida + self.emp_cesantia_vejez
             
             #imss patronal
             factor_riesgo = 0
-            if self.contract_id.riesgo_puesto == '1':
-                factor_riesgo = self.contract_id.tablas_cfdi_id.rt_clase1
-            elif self.contract_id.riesgo_puesto == '2':
-                factor_riesgo = self.contract_id.tablas_cfdi_id.rt_clase2
-            elif self.contract_id.riesgo_puesto == '3':
-                factor_riesgo = self.contract_id.tablas_cfdi_id.rt_clase3
-            elif self.contract_id.riesgo_puesto == '4':
-                factor_riesgo = self.contract_id.tablas_cfdi_id.rt_clase4
-            elif self.contract_id.riesgo_puesto == '5':
-                factor_riesgo = self.contract_id.tablas_cfdi_id.rt_clase5
-            self.pat_cuota_fija_pat = round(dias_completos * self.contract_id.tablas_cfdi_id.enf_mat_cuota_fija/100 * self.contract_id.tablas_cfdi_id.uma,2)
-            self.pat_exedente_smg =round(dias_completos * self.contract_id.tablas_cfdi_id.enf_mat_excedente_p/100 * base_execente,2)
-            self.pat_prest_dinero = round(dias_completos * self.contract_id.tablas_cfdi_id.enf_mat_prestaciones_p/100 * base_calculo,2)
-            self.pat_esp_pens = round(dias_completos * self.contract_id.tablas_cfdi_id.enf_mat_gastos_med_p/100 * base_calculo,2)
+            if self.employee_id.riesgo_puesto == '1':
+                factor_riesgo = self.employee_id.tablas_cfdi_id.rt_clase1
+            elif self.employee_id.riesgo_puesto == '2':
+                factor_riesgo = self.employee_id.tablas_cfdi_id.rt_clase2
+            elif self.employee_id.riesgo_puesto == '3':
+                factor_riesgo = self.employee_id.tablas_cfdi_id.rt_clase3
+            elif self.employee_id.riesgo_puesto == '4':
+                factor_riesgo = self.employee_id.tablas_cfdi_id.rt_clase4
+            elif self.employee_id.riesgo_puesto == '5':
+                factor_riesgo = self.employee_id.tablas_cfdi_id.rt_clase5
+
+            tabla_cesantia = self.env['tablas.cesantia.line'].search([('form_id','=', self.employee_id.tablas_cfdi_id.id), 
+                                                                      ('lim_inf','<=',self.employee_id.sueldo_base_cotizacion)],
+                                                                      #('lim_sup','>=',self.employee_id.sueldo_base_cotizacion)],
+                                                                       order='lim_inf desc',limit=1)
+            if not tabla_cesantia:
+                cesantia_vejez_p = self.employee_id.tablas_cfdi_id.cesantia_vejez_p
+            else:
+                cesantia_vejez_p = tabla_cesantia.cuota
+
+            #_logger.info('cesantia: %s', cesantia_vejez_p)
+
+            self.pat_cuota_fija_pat = round(dias_completos * self.employee_id.tablas_cfdi_id.enf_mat_cuota_fija/100 * self.employee_id.tablas_cfdi_id.uma,2)
+            self.pat_exedente_smg =round(dias_completos * self.employee_id.tablas_cfdi_id.enf_mat_excedente_p/100 * base_execente,2)
+            self.pat_prest_dinero = round(dias_completos * self.employee_id.tablas_cfdi_id.enf_mat_prestaciones_p/100 * base_calculo,2)
+            self.pat_esp_pens = round(dias_completos * self.employee_id.tablas_cfdi_id.enf_mat_gastos_med_p/100 * base_calculo,2)
             self.pat_riesgo_trabajo = round(dias_laborados * factor_riesgo/100 * base_calculo,2) # falta
-            self.pat_invalidez_vida = round(dias_laborados * self.contract_id.tablas_cfdi_id.inv_vida_p/100 * base_calculo,2)
-            self.pat_guarderias = round(dias_laborados * self.contract_id.tablas_cfdi_id.guarderia_p/100 * base_calculo,2)
-            self.pat_retiro = round(dias_falta * self.contract_id.tablas_cfdi_id.retiro_p/100 * base_calculo,2)
-            self.pat_cesantia_vejez = round(dias_laborados * self.contract_id.tablas_cfdi_id.cesantia_vejez_p/100 * base_calculo,2)
-            self.pat_infonavit = round(dias_falta * self.contract_id.tablas_cfdi_id.apotacion_infonavit/100 * base_calculo,2)
+            self.pat_invalidez_vida = round(dias_laborados * self.employee_id.tablas_cfdi_id.inv_vida_p/100 * base_calculo,2)
+            self.pat_guarderias = round(dias_laborados * self.employee_id.tablas_cfdi_id.guarderia_p/100 * base_calculo,2)
+            self.pat_retiro = round(dias_falta * self.employee_id.tablas_cfdi_id.retiro_p/100 * base_calculo,2)
+            self.pat_cesantia_vejez = round(dias_laborados * cesantia_vejez_p/100 * base_calculo,2)
+            self.pat_infonavit = round(dias_falta * self.employee_id.tablas_cfdi_id.apotacion_infonavit/100 * base_calculo,2)
             self.pat_total = self.pat_cuota_fija_pat + self.pat_exedente_smg + self.pat_prest_dinero + self.pat_esp_pens + self.pat_riesgo_trabajo + self.pat_invalidez_vida + self.pat_guarderias + self.pat_retiro + self.pat_cesantia_vejez + self.pat_infonavit
-            if self.contract_id.sueldo_diario <= self.contract_id.tablas_cfdi_id.salario_minimo:
+            if self.employee_id.sueldo_diario <= self.employee_id.tablas_cfdi_id.salario_minimo:
                self.pat_exedente_smg += self.emp_exedente_smg
                self.pat_prest_dinero += self.emp_prest_dinero
                self.pat_esp_pens += self.emp_esp_pens
@@ -1045,46 +1103,70 @@ class HrPayslip(models.Model):
         else:
           self.cumpleanos = False
 
+    def set_decimals(self, amount, precision):
+        if amount is None or amount is False:
+            return None
+        return '%.*f' % (precision, amount)
+
+    def read_xml_report_values(self):
+        for payslip in self:
+            domain = [('res_id', '=', payslip.id),
+                      ('res_model', '=', payslip._name),
+                      ('name', '=', payslip.number.replace('/', '_') + '.xml')]
+            xml_file = payslip.env['ir.attachment'].search(domain, limit=1)
+            if not xml_file:
+                return round(payslip.employee_id.sueldo_diario_integrado,2)
+            else: 
+                attch_file = base64.b64decode(xml_file.datas)
+                xml_data = etree.fromstring(attch_file)
+                NSMAP = {
+                     'xsi':'http://www.w3.org/2001/XMLSchema-instance',
+                     'cfdi':'http://www.sat.gob.mx/cfd/4', 
+                     'tfd': 'http://www.sat.gob.mx/TimbreFiscalDigital',
+                     'nomina12': 'http://www.sat.gob.mx/nomina12',
+                }
+                Complemento = xml_data.findall('cfdi:Complemento', NSMAP)
+                for complementos in Complemento:
+                      nominas = complementos.find('nomina12:Nomina', NSMAP)
+                      nomina = nominas.find('nomina12:Receptor', NSMAP)
+                      if 'SalarioDiarioIntegrado' in nomina:
+                          salario_amount = nomina.attrib['SalarioDiarioIntegrado']
+                      else:
+                          salario_amount = round(payslip.employee_id.sueldo_diario_integrado,2)
+            return salario_amount
+
 class HrPayslipMail(models.Model):
     _name = "hr.payslip.mail"
     _inherit = ['mail.thread']
     _description = "Nomina Mail"
-   
+
     payslip_id = fields.Many2one('hr.payslip', string='Nomina')
     name = fields.Char(related='payslip_id.name')
     employee_id = fields.Many2one(related='payslip_id.employee_id')
     company_id = fields.Many2one(related='payslip_id.company_id')
-    
-class MailTemplate(models.Model):
-    "Templates for sending email"
-    _inherit = 'mail.template'
-    
-    @api.model
-    def _get_file(self, url):
-        url = url.encode('utf8')
-        filename, headers = urllib.urlretrieve(url)
-        fn, file_extension = os.path.splitext(filename)
-        return  filename, file_extension.replace('.', '')
 
-    def generate_email(self, res_ids, fields=None):
-        multi_mode = True
-        if isinstance(res_ids, (int)):
-            res_ids = [res_ids]
-            multi_mode = False
-        results = super(MailTemplate, self).generate_email(res_ids, fields=fields)
 
-        template_id = self.env.ref('nomina_cfdi_ee.email_template_payroll')
-        for lang, (template, template_res_ids) in self._classify_per_lang(res_ids).items():
-            if template.id  == template_id.id:
-                for res_id in template_res_ids:
-                    payment = self.env[template.model].browse(res_id)
-                    if payment.estado_factura != 'factura_no_generada':
-                        attachments =  results[res_id]['attachments'] or []
+class MailComposeMessage(models.TransientModel):
+    _inherit = 'mail.compose.message'
+
+    def _compute_attachment_ids(self):
+        res = super(MailComposeMessage, self)._compute_attachment_ids()
+        for rec in self:
+            if rec.model == 'hr.payslip':
+                attachment_ids=[]
+                template_id = rec.env.ref('nomina_cfdi_ee.email_template_payroll')
+                if rec.template_id.id == template_id.id:
+                    res_ids = ast.literal_eval(rec.res_ids)
+                    for res_id in res_ids:
+                        slip = rec.env[rec.model].browse(res_id)
                         domain = [
-                            ('res_id', '=', payment.id),
-                            ('res_model', '=', payment._name),
-                            ('name', '=', payment.number.replace('/','_') + '.xml')]
-                        xml_file = self.env['ir.attachment'].search(domain)[0]
-                        attachments.append((payment.number.replace('/','_') + '.xml', xml_file.datas))
-                        results[res_id]['attachments'] = attachments
-        return multi_mode and results or results[res_ids[0]]
+                            ('res_id', '=', slip.id),
+                            ('res_model', '=', slip._name),
+                            ('name', '=', slip.number.replace('/', '_') + '.xml')]
+                        xml_file = rec.env['ir.attachment'].search(domain, limit=1)
+                        if xml_file:
+                            attachment_ids.extend(rec.attachment_ids.ids)
+                            attachment_ids.append(xml_file.id)
+                    if attachment_ids:
+                        rec.attachment_ids = [(6, 0, attachment_ids)]
+        return res

@@ -9,7 +9,7 @@ class StockKardexReportWiz(models.TransientModel):
     _description = 'Generación de kárdex'
 
     def _get_category_domain(self):
-        products = self.env["product.product"].search([("detailed_type", "=", "product")])
+        products = self.env["product.product"].search([("is_storable", "=", True)])
         categ_ids = products.mapped('categ_id')
         return [('id', 'in', categ_ids.ids)]
 
@@ -81,7 +81,7 @@ class StockKardexReportWiz(models.TransientModel):
                     FROM
                     (
                         SELECT
-                        CASE WHEN sum(qty_done) is not null THEN sum(qty_done / u.factor * u2.factor) ELSE 0 END as done
+                        CASE WHEN sum(quantity) is not null THEN sum(quantity / u.factor * u2.factor) ELSE 0 END as done
                         FROM
                         stock_move_line l
                         left join product_product p on (l.product_id=p.id)
@@ -101,7 +101,7 @@ class StockKardexReportWiz(models.TransientModel):
                     CROSS JOIN
                     (
                         SELECT
-                        CASE WHEN sum(qty_done) is not null THEN sum(qty_done / u.factor * u2.factor) ELSE 0 END as done
+                        CASE WHEN sum(quantity) is not null THEN sum(quantity / u.factor * u2.factor) ELSE 0 END as done
                         FROM
                         stock_move_line l
                         left join product_product p on (l.product_id=p.id)
@@ -130,7 +130,7 @@ class StockKardexReportWiz(models.TransientModel):
                         SELECT
                         sml.product_id, sml.product_uom_id,
                         sml.lot_id, sml.owner_id, sml.package_id,
-                        sml.qty_done, sml.move_id, sml.location_id,
+                        sml.quantity, sml.move_id, sml.location_id,
                         sml.location_dest_id, sm.date, sm.origin,sm.reference as move_name,
                         sm.state
                         FROM stock_move_line sml
@@ -175,12 +175,12 @@ class StockKardexReportWiz(models.TransientModel):
                     initial_balance = total
                     for rec in moves:
                         move_id = self.env["stock.move"].sudo().browse(rec['move_id'])
-                        unit_cost = sum(move_id.stock_valuation_layer_ids.mapped("unit_cost"))
-                        total_cost = sum(move_id.stock_valuation_layer_ids.mapped("value"))              
+                        total_cost = move_id.value
+                        unit_cost = total_cost / move_id.quantity if move_id.quantity else 0
                         product_uom = self.env['uom.uom'].sudo().search([("id", "=", rec['product_uom_id'])])
-                        done_qty = rec['qty_done'] / product_uom.factor * product.uom_id.factor
+                        done_qty = rec['quantity'] / product_uom.factor * product.uom_id.factor
                         if rec['location_id'] == location.id:
-                            done_qty = -rec['qty_done'] / product_uom.factor * product.uom_id.factor
+                            done_qty = -rec['quantity'] / product_uom.factor * product.uom_id.factor
                         initial_total = initial_balance
                         total += done_qty
                         initial_balance = total
@@ -191,7 +191,7 @@ class StockKardexReportWiz(models.TransientModel):
                         else:
                             origin = textwrap.shorten(
                                 rec['move_name'], width=80, placeholder="...")
-                        if (self.warehouse_ids and move_id.stock_valuation_layer_ids) or (not self.warehouse_ids):
+                        if (self.warehouse_ids and move_id.is_valued) or (not self.warehouse_ids):
                             line = {
                                 'move_id': rec['move_id'],
                                 'product_id': rec['product_id'],
@@ -250,7 +250,7 @@ class StockKardexReportWiz(models.TransientModel):
             domain = [("unit_cost","!=", 0), ("total_cost","!=", 0) ]
         action = {
             'type': 'ir.actions.act_window',
-            'views': [(tree_view_id, 'tree'),(form_view_id, 'form')],
+            'views': [(tree_view_id, 'list'),(form_view_id, 'form')],
             'view_id': tree_view_id,
             'search_view_id': search_id,
             'view_mode': 'list,form',
