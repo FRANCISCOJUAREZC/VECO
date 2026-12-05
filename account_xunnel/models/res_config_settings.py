@@ -42,11 +42,13 @@ class AccountConfigSettings(models.TransientModel):
             error = _("An error has occurred while synchronizing your banks. %s")
             raise exceptions.UserError(error % response)
         message = _("Success! %s banks have been synchronized.") % len(response)
-        action_params = {'message': message, 'message_class': 'success'}
         return {
             'type': 'ir.actions.client',
-            'tag': 'account_xunnel.synchronized_accounts',
-            'name': _('Xunnel response.'),
-            'target': 'new',
-            'params': action_params,
+            'tag': 'display_notification',
+            'params': {
+                'title': _('Xunnel response.'),
+                'message': message,
+                'type': 'success',
+                'sticky': False,
+            },
         }
