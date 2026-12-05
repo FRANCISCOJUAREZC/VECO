@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+    <t t-name="account_xunnel.AccountManager">
+        <section class="__css_paybook_widget__ o_xunnel_widget_container py-5 my-4 text-center">
+            <img src="/web/content/account_xunnel.no_content_tree_view" alt="Logo" class="mx-auto logo-xunnel"/>
+            <div class="mt-5">
+                <a t-if="state.ready" href="#" class="btn btn-link text-center text-muted" t-on-click.prevent="openManager">Click to start</a>
+                <h4 t-else="" class="text-center text-muted"><i class="fa fa-spin fa-spinner"/> loading...</h4>
+            </div>
+        </section>
+    </t>
+</templates>
