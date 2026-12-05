@@ -19,7 +19,8 @@ class AccountAnalyticLine(models.Model):
         # determine so line
         value_to_write = {}
         for analytic_line in self:
-            sale_order = sale_order_map.get(analytic_line.id)
+            sale_order = sale_order_map.get(
+                analytic_line.id)
             if not sale_order:
                 continue
 
