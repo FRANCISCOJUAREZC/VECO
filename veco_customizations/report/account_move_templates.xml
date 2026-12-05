@@ -269,6 +269,9 @@
                     <div t-if="veco_invoice_partner.zip">C.P. <span t-out="veco_invoice_partner.zip"/></div>
                 </address>
                 <div t-if="o.l10n_mx_edi_cfdi_customer_rfc or o.partner_id.vat" class="mt-2">RFC: <span t-out="o.l10n_mx_edi_cfdi_customer_rfc or o.partner_id.vat"/></div>
+                <!-- "Factura Exportación" (migrations/2.0.9) prints the foreign tax id -->
+                <t t-set="veco_nit" t-value="veco_export and 'x_studio_nit' in o.partner_id._fields and (o.partner_id.x_studio_nit or o.partner_id.commercial_partner_id.x_studio_nit)"/>
+                <div t-if="veco_nit">NIT: <span t-out="veco_nit"/></div>
                 <t t-call="l10n_mx_edi.l10n_mx_fiscal_regime_receptor"/>
             </t>
         </xpath>
