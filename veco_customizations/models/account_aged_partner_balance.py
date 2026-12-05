@@ -18,7 +18,8 @@ class AccountAgedPartnerBalanceReportHandler(models.AbstractModel):
             options, internal_type, current_groupby, next_groupby, offset=offset, limit=limit)
         if current_groupby != 'id' or not rslt:
             return rslt
-        amls = self.env['account.move.line'].browse([aml_id for aml_id, _values in rslt])
+        amls = self.env['account.move.line'].browse(
+            [aml_id for aml_id, _values in rslt])
         due_dates = {aml.id: aml.date_maturity or aml.date for aml in amls}
         for aml_id, values in rslt:
             values['due_date'] = due_dates.get(aml_id)
