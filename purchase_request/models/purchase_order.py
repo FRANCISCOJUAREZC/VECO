@@ -31,7 +31,7 @@ class PurchaseOrder(models.Model):
             message += self.env._(
                 "<li><b>%(prl_name)s</b>: Ordered quantity %(prl_qty)s %(prl_uom)s, "
                 "Planned date %(prl_date_planned)s</li>",
-                prl_name=html_escape(line["name"]),
+                prl_name=str(html_escape(line["name"])),
                 prl_qty=line["product_qty"],
                 prl_uom=line["product_uom"],
                 prl_date_planned=line["date_planned"],
