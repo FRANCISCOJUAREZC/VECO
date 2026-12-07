@@ -105,7 +105,7 @@ class PurchaseRequestAllocation(models.Model):
         message += self.env._(
             "<li><b>%(product_name)s</b>: "
             "Received quantity %(product_qty)s %(product_uom)s</li>",
-            product_name=html_escape(message_data["product_name"]),
+            product_name=str(html_escape(message_data["product_name"])),
             product_qty=message_data["product_qty"],
             product_uom=message_data["product_uom"],
         )
