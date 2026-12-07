@@ -78,7 +78,7 @@ class Employee(models.Model):
     empleado_materno = fields.Char("Apellido Materno")
     sindicalizado = fields.Boolean('Sindicalizado', default=False)
     domicilio_receptor = fields.Char("Código postal (SAT)")
-    company_cfdi = fields.Boolean(related="company_id.company_cfdi",store=True)
+    company_cfdi = fields.Boolean(related="company_id.company_cfdi",store=True, groups="hr.group_hr_user")
 
     periodicidad_pago = fields.Selection(
         selection=[('01', 'Diario'), 
@@ -120,7 +120,8 @@ class Employee(models.Model):
                    ('03', 'Semana 4 x 3'),
                   ],
         string='Tipo de semana',
-        default = '01'
+        default = '01',
+        groups="hr.group_hr_user",
     )
     prima_dominical = fields.Boolean(string='Prima dominical')
     calc_isr_extra = fields.Boolean(string='Incluir nóminas extraordinarias en calculo ISR mensual', default = False)
