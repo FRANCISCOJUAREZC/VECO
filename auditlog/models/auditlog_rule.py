@@ -375,6 +375,10 @@ class AuditlogRule(models.Model):
             new_values = {}
             fields_list = rule_model.get_auditlog_fields(self)
 
+            # Flush pending writes first: the throwaway cache sets aside dirty values of
+            # other models (e.g. hr.expense.account_move_id while posting expenses) and
+            # reading x2many fields would then fail to flush them.
+            self.env.flush_all()
             with ThrowAwayCache(self.env):
                 for new_record in new_records.sudo():
                     new_values.setdefault(new_record.id, {})
@@ -480,11 +484,12 @@ class AuditlogRule(models.Model):
             if not records_write:
                 return write_full.origin(self, vals, **kwargs)
 
+            self.env.flush_all()
             with ThrowAwayCache(self.env):
                 old_values = {d["id"]: d for d in records_write.read(fields_list)}
 
             result = write_full.origin(self, vals, **kwargs)
-            self.flush_recordset()
+            self.env.flush_all()
             if self.env.user in users_to_exclude:
                 return result
 
