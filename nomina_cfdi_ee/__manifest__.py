@@ -11,7 +11,7 @@
     Nomina CFDI Module
     ''',
     'author': 'IT Admin',
-    'version': '19.2.2',
+    'version': '19.2.3',
     'category': 'Employees',
     'depends': [
         'hr_payroll','account', 'hr_work_entry_holidays', 'hr_work_entry_attendance', 'hr_work_entry_enterprise',
