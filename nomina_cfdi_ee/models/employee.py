@@ -161,7 +161,7 @@ class Employee(models.Model):
     sueldo_base_cotizacion = fields.Float(readonly=False, related='version_id.sueldo_base_cotizacion', inherited=True, groups="hr.group_hr_manager")
     tablas_cfdi_id = fields.Many2one(readonly=False, related='version_id.tablas_cfdi_id', inherited=True, groups="hr.group_hr_manager")
     wage_type = fields.Selection(readonly=False, related='version_id.wage_type', inherited=True, groups="hr.group_hr_manager")
-    tabla_otras_entradas = fields.One2many('otras.entradas.empleados', 'form_id')
+    tabla_otras_entradas = fields.One2many('otras.entradas.empleados', 'form_id', groups="hr_payroll.group_hr_payroll_user")
 
     @api.onchange('segurosocial')
     def _check_nss_length(self):
