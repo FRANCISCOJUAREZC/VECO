@@ -382,6 +382,31 @@
         </xpath>
     </template>
 
+    <!--
+        Invoice lines (separate view: the client edits the templates above with Studio).
+        - Description without the product code ("[CODE] CODE" lines from sale orders
+          created before the change in account.move.line).
+        - Odoo stops repeating the table header (it overlaps a row split across pages)
+          only for descriptions with more than 30 line breaks; the VECO description
+          column is narrow, so long single-paragraph descriptions count too.
+    -->
+    <template id="report_invoice_document_veco_lines" inherit_id="l10n_mx_edi.report_invoice_document">
+        <xpath expr="//t[@t-set='has_long_desc']" position="attributes">
+            <attribute name="t-value">any(line.name.count('\n') + len(line.name) // 25 &gt; 30 for line in o.invoice_line_ids if line.name)</attribute>
+        </xpath>
+        <xpath expr="//table[@name='invoice_line_table']//td[@name='account_invoice_line_name']/span[@t-field='line.name']" position="replace">
+            <span t-if="line.name" t-out="line._veco_strip_default_code(line.name, line.product_id)" t-options="{'widget': 'text'}" dir="auto"/>
+        </xpath>
+    </template>
+    <template id="report_invoice_veco_usd_document_lines" inherit_id="veco_customizations.report_invoice_veco_usd_document">
+        <xpath expr="//table[@name='invoice_line_table']/thead" position="attributes">
+            <attribute name="t-attf-style">#{any(line.name.count('\n') + len(line.name) // 25 &gt; 30 for line in o.invoice_line_ids if line.name) and 'display: table-row-group;' or ''}</attribute>
+        </xpath>
+        <xpath expr="//tr[@t-if=&quot;line.display_type == 'product'&quot;]/td/span[@t-field='line.name']" position="replace">
+            <span t-out="line._veco_strip_default_code(line.name, line.product_id)" t-options="{'widget': 'text'}"/>
+        </xpath>
+    </template>
+
     <!-- Customer fiscal regime printed with its SAT code: "601 - General de Ley Personas Morales" -->
     <template id="l10n_mx_fiscal_regime_receptor_veco" inherit_id="l10n_mx_edi.l10n_mx_fiscal_regime_receptor">
         <xpath expr="//span[@t-field='invoice_partner.l10n_mx_edi_fiscal_regime']" position="before">
