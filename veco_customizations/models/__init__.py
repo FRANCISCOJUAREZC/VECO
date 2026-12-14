@@ -12,4 +12,5 @@ from . import mrp_production
 from . import purchase_order
 from . import purchase_request
 from . import sale
+from . import stock_move_line
 # from . import stock_valuation_layer
