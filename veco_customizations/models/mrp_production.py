@@ -144,6 +144,17 @@ class MrpProduction(models.Model):
         (self + backorders).prorate_workorder_times()
         self.synchronized = True
 
+    def button_mark_done(self):
+        """Consume the reserved components when closing the order, as Odoo 15
+        did. In Odoo 19 components not marked as consumed (picked) are
+        cancelled on close even if their quantity was already reserved."""
+        self.move_raw_ids.filtered(
+            lambda m: m.state not in ("done", "cancel")
+            and not m.picked
+            and not m.product_uom.is_zero(m.quantity)
+        ).picked = True
+        return super().button_mark_done()
+
     # def _post_inventory(self, cancel_backorder=False):
     #     moves_to_do, moves_not_to_do = set(), set()
     #     for move in self.move_raw_ids:
