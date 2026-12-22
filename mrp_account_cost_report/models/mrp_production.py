@@ -119,9 +119,12 @@ class MRPProduction(models.Model):
                     GROUP BY sm.raw_material_production_id
                 """, [all_component_pids])
             else:
+                # Odoo 19 dropped stock.valuation.layer: the valuation of each
+                # move is stored in stock_move.value (price_unit stays 0 on
+                # consumed components)
                 self.env.cr.execute("""
                     SELECT raw_material_production_id,
-                           COALESCE(SUM(ABS(product_qty * price_unit)), 0)
+                           COALESCE(SUM(ABS(value)), 0)
                     FROM stock_move
                     WHERE raw_material_production_id = ANY(%s)
                       AND state != 'cancel'
