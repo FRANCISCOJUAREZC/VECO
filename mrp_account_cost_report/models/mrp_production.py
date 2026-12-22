@@ -121,14 +121,15 @@ class MRPProduction(models.Model):
             else:
                 # Odoo 19 dropped stock.valuation.layer: the valuation of each
                 # move is stored in stock_move.value (price_unit stays 0 on
-                # consumed components)
+                # consumed components). Filter on the consumed quantity so
+                # components added by hand (no planned demand) are counted.
                 self.env.cr.execute("""
                     SELECT raw_material_production_id,
                            COALESCE(SUM(ABS(value)), 0)
                     FROM stock_move
                     WHERE raw_material_production_id = ANY(%s)
                       AND state != 'cancel'
-                      AND product_qty != 0 """ + scrapped_sm + """
+                      AND quantity != 0 """ + scrapped_sm + """
                     GROUP BY raw_material_production_id
                 """, [all_component_pids])
             components_by_pid = dict(self.env.cr.fetchall())
